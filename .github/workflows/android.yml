@@ -1,0 +1,150 @@
+name: AURION Android CI & APK Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release if signing secrets are configured'
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: 'Release version tag (e.g. v1.0.0) when publishing manually'
+        required: false
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_test:
+    name: Build, Test, Lint & Validate APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout AURION Repository
+        uses: actions/checkout@v4
+
+      - name: Security & Secret Hygiene Scan
+        run: |
+          echo "Scanning source for hardcoded keys or forbidden auth patterns..."
+          if grep -rnE "AIza[0-9A-Za-z_-]{35}|BEGIN PRIVATE KEY|signInAnonymously" app/src/main/; then
+            echo "ERROR: Sensitive secret or forbidden pattern detected in app/src/main/!"
+            exit 1
+          fi
+          echo "Security scan passed."
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validate & Grant Executable Permission for Gradle Wrapper
+        run: |
+          if [ ! -f ./gradlew ]; then
+            echo "ERROR: gradlew is missing from repository root."
+            exit 1
+          fi
+          chmod +x ./gradlew
+          ./gradlew --version --no-daemon
+
+      - name: Setup Gradle Caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Run Android Lint Checks
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify Debug APK Archive & Package Output
+        run: |
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$DEBUG_APK" ]; then
+            echo "ERROR: Debug APK not generated or empty at $DEBUG_APK"
+            exit 1
+          fi
+          unzip -t "$DEBUG_APK" >/dev/null
+          mkdir -p build_artifacts
+          cp "$DEBUG_APK" build_artifacts/AURION-debug.apk
+          ls -lh build_artifacts/AURION-debug.apk
+
+      - name: Upload AURION Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AURION-debug-apk
+          path: build_artifacts/AURION-debug.apk
+          if-no-files-found: error
+
+      - name: Decode Release Keystore (When Configured)
+        id: signing_check
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/my-upload-key.jks"
+            echo "signing_ready=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets detected."
+          else
+            echo "signing_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets not configured; skipping signed release APK."
+          fi
+
+      - name: Build Signed Release APK
+        if: steps.signing_check.outputs.signing_ready == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "$RELEASE_APK" ]; then
+            echo "ERROR: Signed Release APK not found at $RELEASE_APK"
+            exit 1
+          fi
+          unzip -t "$RELEASE_APK" >/dev/null
+          cp "$RELEASE_APK" build_artifacts/AURION-release.apk
+          ls -lh build_artifacts/AURION-release.apk
+
+      - name: Upload AURION Signed Release APK Artifact
+        if: steps.signing_check.outputs.signing_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AURION-release-apk
+          path: build_artifacts/AURION-release.apk
+          if-no-files-found: error
+
+      - name: Publish Signed Release APK to GitHub Releases
+        if: >-
+          steps.signing_check.outputs.signing_ready == 'true' &&
+          (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          name: "AURION Cybersecurity Education (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }})"
+          body: |
+            ## AURION — Made in India 🇮🇳
+            **LEARN. DEFEND. PROTECT.**
+
+            Official signed Android APK release of AURION (AI-Powered Cybersecurity Education).
+            - Install on Android by allowing your trusted browser or file manager to install from this source when prompted, then disable that permission afterward.
+          files: |
+            build_artifacts/AURION-release.apk
+          draft: false
+          prerelease: false

@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+             data.phoneVerified is bool &&
+             data.preferredLanguageCode is string && data.preferredLanguageCode.size() >= 2 && data.preferredLanguageCode.size() <= 10 &&
+             data.xpPoints is int && data.xpPoints >= 0 && data.xpPoints <= 1000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProgressRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 100 &&
+             data.itemType in ['LESSON', 'VIDEO', 'LAB'] &&
+             data.completed is bool &&
+             data.quizScorePercent is int && data.quizScorePercent >= 0 && data.quizScorePercent <= 100 &&
+             data.lastPositionMs is int && data.lastPositionMs >= 0 && data.lastPositionMs <= 86400000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBookmarkRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 100 &&
+             data.itemType in ['LESSON', 'VIDEO', 'LAB', 'TUTOR'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMistakeRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 500 &&
+             data.userAnswer is string && data.userAnswer.size() <= 500 &&
+             data.correctionSummary is string && data.correctionSummary.size() >= 1 && data.correctionSummary.size() <= 1000 &&
+             data.resolved is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCertificateRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 120 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 80 &&
+             data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+             data.issuedLabel is string && data.issuedLabel.size() >= 1 && data.issuedLabel.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'phoneVerified', 'preferredLanguageCode', 'xpPoints', 'streakDays', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'phoneVerified', 'preferredLanguageCode', 'xpPoints', 'streakDays', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'phoneVerified', 'preferredLanguageCode', 'xpPoints', 'streakDays', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /progress/{progressId} {
+        allow get: if isOwner(userId) && isValidId(progressId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(progressId) &&
+                         incoming().keys().hasAll(['userId', 'itemId', 'itemType', 'completed', 'quizScorePercent', 'lastPositionMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'itemId', 'itemType', 'completed', 'quizScorePercent', 'lastPositionMs', 'createdAt', 'updatedAt']) &&
+                         isValidProgressRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(progressId) &&
+                         isValidProgressRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().itemId == existing().itemId &&
+                         incoming().itemType == existing().itemType &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'quizScorePercent', 'lastPositionMs', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(progressId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(bookmarkId) &&
+                         incoming().keys().hasAll(['userId', 'itemId', 'itemType', 'title', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'itemId', 'itemType', 'title', 'subtitle', 'createdAt', 'updatedAt']) &&
+                         isValidBookmarkRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(bookmarkId) &&
+                         isValidBookmarkRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /mistakes/{mistakeId} {
+        allow get: if isOwner(userId) && isValidId(mistakeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         incoming().keys().hasAll(['userId', 'topic', 'question', 'userAnswer', 'correctionSummary', 'resolved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'topic', 'question', 'userAnswer', 'correctionSummary', 'resolved', 'createdAt', 'updatedAt']) &&
+                         isValidMistakeRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         isValidMistakeRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'correctionSummary', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(mistakeId);
+      }
+
+      match /certificates/{certId} {
+        allow get: if isOwner(userId) && isValidId(certId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(certId) &&
+                         incoming().keys().hasAll(['userId', 'courseTitle', 'recipientName', 'scorePercent', 'issuedLabel', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'courseTitle', 'recipientName', 'scorePercent', 'issuedLabel', 'createdAt', 'updatedAt']) &&
+                         isValidCertificateRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(certId) &&
+                         isValidCertificateRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['recipientName', 'scorePercent', 'issuedLabel', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(certId);
+      }
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated AURION learner profile and aggregate stats",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Learner display name" },
+        "email": { "type": "string", "description": "Verified Google email" },
+        "phoneNumber": { "type": "string", "description": "Indian +91 mobile number" },
+        "phoneVerified": { "type": "boolean", "description": "Whether mobile OTP was verified" },
+        "preferredLanguageCode": { "type": "string", "description": "ISO language code" },
+        "xpPoints": { "type": "integer", "description": "Total earned XP" },
+        "streakDays": { "type": "integer", "description": "Current learning streak in days" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "email", "phoneVerified", "preferredLanguageCode", "xpPoints", "streakDays", "createdAt", "updatedAt"]
+    },
+    "ProgressRecord": {
+      "title": "ProgressRecord",
+      "description": "Lesson, video, or lab progress synced to cloud",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "itemId": { "type": "string", "description": "Lesson, video, or lab identifier" },
+        "itemType": { "type": "string", "enum": ["LESSON", "VIDEO", "LAB"] },
+        "completed": { "type": "boolean" },
+        "quizScorePercent": { "type": "integer" },
+        "lastPositionMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "itemType", "completed", "quizScorePercent", "lastPositionMs", "createdAt", "updatedAt"]
+    },
+    "BookmarkRecord": {
+      "title": "BookmarkRecord",
+      "description": "Saved bookmark for lesson, video, lab, or tutor topic",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["LESSON", "VIDEO", "LAB", "TUTOR"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "itemType", "title", "createdAt", "updatedAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Student mistake log with AI correction summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "topic": { "type": "string" },
+        "question": { "type": "string" },
+        "userAnswer": { "type": "string" },
+        "correctionSummary": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "topic", "question", "userAnswer", "correctionSummary", "resolved", "createdAt", "updatedAt"]
+    },
+    "CertificateRecord": {
+      "title": "CertificateRecord",
+      "description": "Educational completion certificate record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "scorePercent": { "type": "integer" },
+        "issuedLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseTitle", "recipientName", "scorePercent", "issuedLabel", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated to owner UID"
+    },
+    "/users/{userId}/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/ProgressRecord" },
+      "description": "User learning progress subcollection"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkRecord" },
+      "description": "User saved bookmarks subcollection"
+    },
+    "/users/{userId}/mistakes/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeRecord" },
+      "description": "User mistake correction history subcollection"
+    },
+    "/users/{userId}/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/CertificateRecord" },
+      "description": "User educational completion certificates subcollection"
+    }
+  }
+}

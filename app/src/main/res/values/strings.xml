@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">AURION</string>
+    <string name="brand_made_in_india">MADE IN INDIA 🇮🇳</string>
+    <string name="brand_tagline">LEARN. DEFEND. PROTECT.</string>
+    <string name="brand_subtitle">AI-POWERED CYBERSECURITY EDUCATION</string>
+    <string name="auth_welcome_title">Welcome Back</string>
+    <string name="auth_welcome_subtitle">Continue your cybersecurity mastery with AURION</string>
+    <string name="auth_google_cta">Continue with Google</string>
+    <string name="auth_otp_cta">Verify Indian Mobile (+91 OTP)</string>
+    <string name="certificate_disclaimer">Educational completion certificate — demonstrates course completion in AURION and does not constitute professional or government accreditation.</string>
+    <string name="local_backup_notice">Local Room storage preserves progress across restarts on this device. Reinstalling or changing devices requires Cloud Sync while signed in with Google.</string>
+</resources>
