@@ -211,7 +211,7 @@ jobs:
           - GitHub Actions Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
           - Purpose: Intended for testing only (this is NOT a Google Play Store production release).
-          - Signing: Signed only with a temporary debug keystore.
+          - Signing: Signed using the project's debugConfig signing configuration (temporary debug keystore at ./debug.keystore).
           EOF
 
           {
@@ -226,7 +226,7 @@ jobs:
             --latest
 
       - name: Report APK download result
-        if: steps.prepare_asset.outcome == 'success'
+        if: always() && steps.upload_artifact.outcome == 'success' && steps.prepare_asset.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
@@ -235,8 +235,8 @@ jobs:
           ASSET_NAME: ${{ steps.prepare_asset.outputs.asset_name }}
         run: |
           if [ "$RELEASE_OUTCOME" = "success" ]; then
-            RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
             gh release view "$RELEASE_TAG" --json tagName,name,url,assets
+            RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
             echo "Release Tag: ${RELEASE_TAG}"
             echo "Release Title: ${RELEASE_TITLE}"
             echo "GitHub Release URL: ${RELEASE_URL}"
@@ -251,16 +251,20 @@ jobs:
               echo "- **APK Asset:** \`${ASSET_NAME}\`"
               echo ""
               echo "Download \`${ASSET_NAME}\` directly from the **Assets** section on the GitHub Release page above."
-              echo "The standard GitHub Actions artifact (\`app-debug-apk\`) is also available as a backup."
+              echo "The Actions artifact \`app-debug-apk\` remains available as a backup."
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::GitHub Release publishing failed, but the debug APK build and artifact upload (app-debug-apk) succeeded."
+            echo "::warning::GitHub Release publishing failed. APK building succeeded, artifact upload succeeded, and app-debug-apk remains available."
+            echo "APK building succeeded."
+            echo "Artifact upload succeeded."
+            echo "Actions artifact app-debug-apk remains available for download."
             {
               echo "### Debug APK Built (GitHub Release Publishing Warning)"
               echo ""
-              echo "> **Warning:** GitHub Release publishing failed for this run."
+              echo "> **Warning:** GitHub Release publishing failed for this run. No release was published."
               echo ""
-              echo "- **APK Build Status:** Succeeded (\`app/build/outputs/apk/debug/app-debug.apk\`)"
-              echo "- **Backup Download:** Download the Actions artifact named \`app-debug-apk\` from this workflow run."
+              echo "- **APK Building:** Succeeded (\`app/build/outputs/apk/debug/app-debug.apk\`)"
+              echo "- **Artifact Upload:** Succeeded"
+              echo "- **Backup Download:** Download the Actions artifact named \`app-debug-apk\` from the Artifacts section of this workflow run."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
